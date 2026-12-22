@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Students | TSM</title><link rel="stylesheet" href="style.css"></head><body><header><img src="logo.png" alt="" onerror="this.remove()"><div><h3>Teens Solution Ministries</h3><small>School of Ministry</small></div></header><main>
+<form id="add" class="card" hidden>
+<h2>Add a student</h2>
+<label>Full name<input id="name"></label>
+<label>Registration ID<input id="reg" required></label>
+<label>6-digit PIN<input id="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+<button class="btn">Save</button>
+<p>To change a PIN, enter the same Reg. ID with the new PIN.</p>
+<p id="msg" role="status"></p>
+</form>
+<div id="students"></div>
+<footer><a href="admin.html">Back to dashboard</a></footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>
+async function list() {
+  const { data } = await db.from('profiles').select('full_name, reg_id').eq('role', 'student').order('full_name');
+  $('students').replaceChildren(...(data || []).map(s => {
+    const c = make('article'); c.className = 'card';
+    c.append(make('h3', s.full_name), make('p', s.reg_id));
+    return c;
+  }));
+}
+db.auth.getSession().then(async ({ data: { session } }) => {
+  const { data: me } = session ? await db.from('profiles').select('role').eq('id', session.user.id).single() : {};
+  if (!me || me.role === 'student') return location.replace('admin.html');
+  $('add').hidden = false;
+  list();
+});
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  $('msg').textContent = 'Saving…';
+  const { data, error } = await db.functions.invoke('manage-student',
+    { body: { name: $('name').value, regId: $('reg').value, pin: $('pin').value } });
+  $('msg').textContent = error ? error.message : data.error || data.message;
+  if (!error && !data.error) { $('add').reset(); list(); }
+};
+</script></body></html>
