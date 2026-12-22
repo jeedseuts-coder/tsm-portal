@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scores | TSM</title><link rel="stylesheet" href="style.css"></head><body><header><img src="logo.png" alt="" onerror="this.remove()"><div><h3>Teens Solution Ministries</h3><small>School of Ministry</small></div></header><main>
+<form id="form" hidden>
+<div class="card">
+<h2>Enter scores</h2>
+<label>Student<select id="student" required></select></label>
+<label>Session<input id="session" value="2026/2027" required></label>
+<label>Term<select id="term"><option>First Term</option><option>Second Term</option></select></label>
+</div>
+<div id="courses"></div>
+<div class="card">
+<label>Remark<textarea id="remark" rows="3"></textarea></label>
+<label><input id="published" type="checkbox" style="width:auto"> Publish (student can see it)</label>
+<p><button class="btn" id="save" disabled>Save</button></p>
+<p id="msg" role="status"></p>
+</div>
+</form>
+<footer><a href="admin.html">Back to dashboard</a></footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>
+const parts = [['assignment','Assignment',10],['ca1','CA1',10],['ca2','CA2',10],['ca3','CA3',10],['character_score','Character',10],['exam','Exam',50]];
+let courses = [], ticket = 0;
+const key = () => ({ student_id: $('student').value, session: $('session').value.trim(), term: $('term').value });
+
+async function load() {
+  const mine = ++ticket, k = key();
+  $('save').disabled = true;
+  $('msg').textContent = '';
+  $('courses').replaceChildren();
+  if (!k.student_id || !k.session) return;
+  const [r, t] = await Promise.all([
+    db.from('results').select('*').match(k),
+    db.from('term_reports').select('*').match(k).maybeSingle()]);
+  if (mine !== ticket) return; // an older request: ignore it
+  if (r.error || t.error) return $('msg').textContent = 'Could not load scores. Check your internet and reselect.';
+  $('courses').replaceChildren(...courses.map(c => {
+    const old = r.data.find(x => x.course_id === c.id);
+    const card = make('fieldset'); card.className = 'card'; card.dataset.id = c.id;
+    card.append(make('legend', c.name));
+    for (const [field, label, max] of parts) {
+      const box = make('label', label + ' (/' + max + ')');
+      const input = make('input');
+      Object.assign(input, { type: 'number', min: 0, max, step: 'any', name: field, value: old ? old[field] : '' });
+      box.append(input); card.append(box);
+    }
+    return card;
+  }));
+  $('remark').value = t.data?.remark || '';
+  $('published').checked = !!t.data?.published;
+  $('save').disabled = false;
+}
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const k = key();
+  const rows = [...document.querySelectorAll('fieldset')]
+    .filter(card => [...card.querySelectorAll('input')].some(i => i.value !== ''))
+    .map(card => {
+      const row = { ...k, course_id: Number(card.dataset.id) };
+      card.querySelectorAll('input').forEach(i => row[i.name] = Number(i.value));
+      return row;
+    });
+  if ($('published').checked && !rows.length) return $('msg').textContent = 'Enter scores before publishing.';
+  $('save').disabled = true;
+  $('msg').textContent = 'Saving…';
+  let error = null;
+  if (rows.length) ({ error } = await db.from('results').upsert(rows, { onConflict: 'student_id,course_id,session,term' }));
+  if (!error) ({ error } = await db.from('term_reports').upsert(
+    { ...k, remark: $('remark').value.trim(), published: $('published').checked }, { onConflict: 'student_id,session,term' }));
+  $('msg').textContent = error ? error.message : ($('published').checked ? 'Saved and published.' : 'Saved as draft.');
+  $('save').disabled = false;
+};
+
+db.auth.getSession().then(async ({ data: { session } }) => {
+  const { data: me } = session ? await db.from('profiles').select('role').eq('id', session.user.id).single() : {};
+  if (!me || me.role === 'student') return location.replace('admin.html');
+  const [s, c] = await Promise.all([
+    db.from('profiles').select('id, full_name, reg_id').eq('role', 'student').order('full_name'),
+    db.from('courses').select('*').eq('active', true).order('id')]);
+  courses = c.data || [];
+  $('student').replaceChildren(new Option('Choose a student', ''),
+    ...(s.data || []).map(x => new Option(x.full_name + ' (' + x.reg_id + ')', x.id)));
+  $('form').hidden = false;
+});
+['student','session','term'].forEach(id => $(id).onchange = load);
+</script></body></html>
