@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff | TSM School of Ministry</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><img src="logo.png" alt="" onerror="this.remove()"><div><h3>Teens Solution Ministries</h3><small>School of Ministry</small></div></header>
+<main>
+<form id="login" class="card">
+<h2>Staff login</h2>
+<label>Email<input id="email" type="email" required></label>
+<label>Password<input id="password" type="password" required></label>
+<button class="btn">Log in</button>
+<p id="loginMsg" role="status"></p>
+</form>
+<section id="panel" hidden>
+<h2 id="hello"></h2>
+<form id="post" class="card">
+<h3>New announcement</h3>
+<label>Title<input id="title" required maxlength="100"></label>
+<label>Message<textarea id="message" rows="4" required></textarea></label>
+<label>Flyer or file (optional, max 5 MB)<input id="file" type="file"></label>
+<button class="btn" id="send">Post announcement</button>
+<p id="postMsg" role="status"></p>
+</form>
+<div id="list"></div>
+<button class="btn" id="out">Log out</button>
+</section>
+<footer><a href="index.html">Home</a></footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>
+async function showPanel() {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return;
+  const { data: me, error } = await db.from('profiles')
+    .select('full_name, role').eq('id', session.user.id).single();
+  if (error || me.role === 'student') {
+    await db.auth.signOut();
+    $('loginMsg').textContent = 'This account does not have staff access.';
+    return;
+  }
+  $('login').hidden = true;
+  $('panel').hidden = false;
+  $('hello').textContent = 'Welcome, ' + me.full_name;
+  loadAnnouncements(true);
+}
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  $('loginMsg').textContent = error ? error.message : '';
+  if (!error) showPanel();
+};
+$('post').onsubmit = async e => {
+  e.preventDefault();
+  $('send').disabled = true;
+  $('postMsg').textContent = 'Posting…';
+  const file = $('file').files[0];
+  let path = null, error = null;
+  if (file) {
+    path = Date.now() + '-' + file.name.replace(/[^\w.-]/g, '_');
+    ({ error } = await db.storage.from('announcements').upload(path, file));
+  }
+  if (!error) ({ error } = await db.from('announcements')
+    .insert({ title: $('title').value.trim(), message: $('message').value.trim(), file_path: path }));
+  $('send').disabled = false;
+  $('postMsg').textContent = error ? error.message : 'Posted.';
+  if (!error) { $('post').reset(); loadAnnouncements(true); }
+};
+$('out').onclick = async () => { await db.auth.signOut(); location.reload(); };
+showPanel();
+</script>
+</body></html>

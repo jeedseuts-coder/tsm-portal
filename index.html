@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home | TSM School of Ministry</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><img src="logo.png" alt="" onerror="this.remove()"><div><h3>Teens Solution Ministries</h3><small>School of Ministry</small></div></header>
+<main>
+<section class="hero">
+<h1>School of Ministry</h1>
+<p>Creating an atmosphere for the influence of the Holy Spirit.</p>
+<button class="btn" onclick="alert('The student portal is coming soon.')">Check my result</button>
+</section>
+<h2>Latest announcements</h2>
+<div id="list"><p>Loading…</p></div>
+<footer><a href="admin.html">Staff login</a></footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>loadAnnouncements(false);</script>
+</body></html>
