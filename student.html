@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>My Results | TSM</title><link rel="stylesheet" href="style.css"></head><body><header><img src="logo.png" alt="" onerror="this.remove()"><div><h3>Teens Solution Ministries</h3><small>School of Ministry</small></div></header><main>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>My Results | TSM</title><link rel="stylesheet" href="style.css"></head><body><header><img src="ag.png" alt="Assemblies of God logo"><div><h3>TEENS SOLUTION MINISTRIES</h3><small>CALABAR DISTRICT</small></div><img src="ts.png" alt="Teens Solution logo"></header><p class="band">SCHOOL OF MINISTRY</p><main>
 <form id="login" class="card" hidden>
 <h2>Student login</h2>
 <label>Registration ID<input id="reg" required></label>
@@ -17,19 +17,20 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 <script>
-const grade = s => [[95,'A+'],[90,'A-'],[70,'A'],[65,'B+'],[60,'B'],[55,'C'],[50,'D'],[40,'E'],[0,'F']].find(g => s >= g[0])[1];
+const grade = s => { const n = Math.round(s * 100) / 100; return [[97,'A+'],[93,'A'],[90,'A−'],[87,'B+'],[83,'B'],[80,'B−'],[77,'C+'],[73,'C'],[70,'C−'],[67,'D+'],[63,'D'],[60,'D−'],[50,'E'],[0,'F']].find(g => n >= g[0])[1]; };
 const parts = [['assignment','Assignment',10],['ca1','CA1',10],['ca2','CA2',10],['ca3','CA3',10],['character_score','Character',10],['exam','Exam',50]];
 let reports = [];
 async function show() {
   const r = reports[$('term').value];
-  const { data, error } = await db.from('results').select('*, courses(name)').eq('session', r.session).eq('term', r.term);
+  const { data, error } = await db.from('results').select('*, courses!inner(name, code, coordinator, active)').eq('courses.active', true).order('course_id').eq('session', r.session).eq('term', r.term);
   if (error || !data.length) return $('results').replaceChildren(make('p', error ? 'Could not load results.' : 'No scores yet.'));
   let sum = 0;
   const cards = data.map(row => {
     const total = parts.reduce((t, p) => t + Number(row[p[0]]), 0);
     sum += total;
     const card = make('details'); card.className = 'card';
-    card.append(make('summary', row.courses.name + ': ' + total + ' (' + grade(total) + ')'));
+    card.append(make('summary', row.courses.code + ' · ' + row.courses.name + ': ' + total + ' (' + grade(total) + ')'));
+    card.append(make('p', 'Coordinators: ' + row.courses.coordinator));
     parts.forEach(p => card.append(make('p', p[1] + ': ' + row[p[0]] + '/' + p[2])));
     return card;
   });

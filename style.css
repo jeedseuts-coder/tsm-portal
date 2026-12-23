@@ -21,3 +21,9 @@ footer a{color:var(--gold)}
 select{width:100%;padding:12px;border-radius:10px;font:inherit;margin:8px 0}
 summary{font-weight:600;cursor:pointer}
 fieldset{border:0}legend{float:left;width:100%;font-weight:700}fieldset label{display:block;clear:both}
+header{background:#fff;color:#0d1f3c;justify-content:space-between;text-align:center}
+header img{width:60px;height:60px}
+header h3{font-size:1rem}
+header small{color:#a87b1e;font-weight:700;letter-spacing:2px}
+.band{background:#0d1f3c;color:#f5dfa0;text-align:center;font-weight:700;letter-spacing:3px;padding:6px;border-bottom:3px solid var(--gold)}
+ul,ol{padding-left:20px}
