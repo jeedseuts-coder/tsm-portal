@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Assignments | TSM</title><link rel="stylesheet" href="style.css"></head><body><header><img src="ag.png" alt="Assemblies of God logo"><div><h3>TEENS SOLUTION MINISTRIES</h3><small>CALABAR DISTRICT</small></div><img src="ts.png" alt="Teens Solution logo"></header><p class="band">SCHOOL OF MINISTRY</p><main>
+<h2>Assignments</h2>
+<form id="new" class="card" hidden>
+<h3>New assignment</h3>
+<label>Title<input id="title" required></label>
+<label>Instructions<textarea id="info" rows="4"></textarea></label>
+<label>Deadline<input id="due" type="datetime-local" required></label>
+<label>File (optional, max 5 MB)<input id="file" type="file"></label>
+<button class="btn" id="post">Post assignment</button>
+<p id="msg" role="status"></p>
+</form>
+<div id="items"><p>Loading…</p></div>
+<footer><a id="back" href="index.html">Back</a></footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>
+let admin = false, uid;
+const clean = f => Date.now() + '-' + f.name.replace(/[^\w.-]/g, '_');
+function button(text, run, css = 'btn') {
+  const b = make('button', text); b.type = 'button'; b.className = css; b.onclick = run; return b;
+}
+async function download(bucket, path) {
+  const { data, error } = await db.storage.from(bucket).createSignedUrl(path, 600, { download: true });
+  if (error) return alert(error.message);
+  location.href = data.signedUrl;
+}
+function gradeBox(s) {
+  const box = make('div');
+  const score = make('input'); Object.assign(score, { type: 'number', min: 0, step: 'any', placeholder: 'Score', value: s.score ?? '' });
+  const note = make('input'); Object.assign(note, { placeholder: 'Feedback', value: s.feedback || '' });
+  box.append(make('h3', s.profiles.full_name + ' (' + s.profiles.reg_id + ')'),
+    make('p', 'Submitted ' + new Date(s.submitted_at).toLocaleString('en-GB')),
+    button('Download work', () => download('submissions', s.file_path)), score, note,
+    button('Save score', async () => {
+      const { error } = await db.from('submissions')
+        .update({ score: score.value === '' ? null : Number(score.value), feedback: note.value.trim() || null })
+        .match({ assignment_id: s.assignment_id, student_id: s.student_id });
+      alert(error ? error.message : 'Saved.');
+    }));
+  return box;
+}
+function submitBox(a, mine) {
+  const box = make('div');
+  if (mine) box.append(make('p', 'Submitted ' + new Date(mine.submitted_at).toLocaleString('en-GB')),
+    button('Download my work', () => download('submissions', mine.file_path), 'link'));
+  if (mine && (mine.score !== null || mine.feedback)) {
+    box.append(make('p', 'Score: ' + (mine.score ?? '-') + '. ' + (mine.feedback || '')));
+    return box;
+  }
+  if (new Date(a.deadline) < new Date()) { box.append(make('p', 'Deadline has passed.')); return box; }
+  const input = make('input'); input.type = 'file';
+  const send = button(mine ? 'Replace my work' : 'Submit', async () => {
+    const f = input.files[0];
+    if (!f) return alert('Choose a file first.');
+    send.disabled = true;
+    const path = uid + '/' + a.id + '-' + clean(f);
+    let { error } = await db.storage.from('submissions').upload(path, f);
+    if (!error) ({ error } = await db.from('submissions').upsert(
+      { assignment_id: a.id, student_id: uid, file_path: path, submitted_at: new Date().toISOString() },
+      { onConflict: 'assignment_id,student_id' }));
+    send.disabled = false;
+    if (error) return alert(error.message);
+    alert('Submitted.'); load();
+  });
+  box.append(input, send);
+  return box;
+}
+async function load() {
+  const [a, s] = await Promise.all([
+    db.from('assignments').select('*').order('deadline', { ascending: false }),
+    db.from('submissions').select('*, profiles(full_name, reg_id)')]);
+  if (a.error || s.error) return $('items').replaceChildren(make('p', 'Could not load. Refresh and try again.'));
+  if (!a.data.length) return $('items').replaceChildren(make('p', 'No assignments yet.'));
+  $('items').replaceChildren(...a.data.map(x => {
+    const card = make('article'); card.className = 'card';
+    card.append(make('h3', x.title), make('p', 'Deadline: ' + new Date(x.deadline).toLocaleString('en-GB')), make('p', x.instructions));
+    if (x.file_path) card.append(button('Download question', () => download('assignments', x.file_path)));
+    const subs = s.data.filter(y => y.assignment_id === x.id);
+    if (!admin) { card.append(submitBox(x, subs[0])); return card; }
+    const all = make('details');
+    all.append(make('summary', 'Submissions (' + subs.length + ')'), ...subs.map(gradeBox));
+    card.append(all, button('Delete assignment', async () => {
+      if (!confirm('Delete this assignment and all its submissions?')) return;
+      const { error } = await db.from('assignments').delete().eq('id', x.id);
+      if (error) return alert(error.message);
+      if (x.file_path) await db.storage.from('assignments').remove([x.file_path]);
+      if (subs.length) await db.storage.from('submissions').remove(subs.map(y => y.file_path));
+      load();
+    }, 'link'));
+    return card;
+  }));
+}
+$('new').onsubmit = async e => {
+  e.preventDefault();
+  $('post').disabled = true; $('msg').textContent = 'Posting…';
+  const f = $('file').files[0];
+  let path = null, error = null;
+  if (f) { path = clean(f); ({ error } = await db.storage.from('assignments').upload(path, f)); }
+  if (!error) ({ error } = await db.from('assignments').insert({ title: $('title').value.trim(),
+    instructions: $('info').value.trim(), deadline: new Date($('due').value).toISOString(), file_path: path }));
+  $('post').disabled = false;
+  $('msg').textContent = error ? error.message : 'Posted.';
+  if (!error) { $('new').reset(); load(); }
+};
+db.auth.getSession().then(async ({ data: { session } }) => {
+  if (!session) return location.replace('student.html');
+  uid = session.user.id;
+  const { data: me } = await db.from('profiles').select('role').eq('id', uid).single();
+  if (!me) return location.replace('student.html');
+  admin = me.role !== 'student';
+  if (!admin && (await db.rpc('must_change_pin')).data !== false) return location.replace('student.html');
+  $('new').hidden = !admin;
+  $('back').href = admin ? 'admin.html' : 'student.html';
+  load();
+});
+</script></body></html>
